@@ -1,0 +1,43 @@
+name: 업데이트 알림
+
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"   # 약 10분마다
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check=글 목록 확인, test=최신 글 1개 전송, normal=실제 동작"
+        type: choice
+        options: [check, test, normal]
+        default: check
+
+permissions:
+  contents: write
+
+concurrency:
+  group: notify
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: python notify.py
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          MODE: ${{ inputs.mode || 'normal' }}
+      - name: 보낸 글 기록 저장
+        if: always()
+        run: |
+          [ -f seen.json ] || exit 0
+          git add seen.json
+          git diff --cached --quiet && exit 0
+          git config user.name "news-bot"
+          git config user.email "news-bot@users.noreply.github.com"
+          git commit -m "보낸 글 기록 갱신"
+          git push
